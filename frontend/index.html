@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>TrendForge — Multi-Agent Research</title>
+<link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg: #07080f;
+    --surface: #0e101a;
+    --border: #1e2235;
+    --text: #e2e8f0;
+    --muted: #64748b;
+    --cyan: #00d4ff;
+    --purple: #a855f7;
+    --green: #10b981;
+    --yellow: #f59e0b;
+    --red: #ef4444;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Inter', sans-serif;
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* background grid */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background-image:
+      linear-gradient(rgba(0,212,255,0.03) 1px, transparent 1px),
+      linear-gradient(90deg, rgba(0,212,255,0.03) 1px, transparent 1px);
+    background-size: 40px 40px;
+    pointer-events: none;
+    z-index: 0;
+  }
+
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 40px 24px;
+    position: relative;
+    z-index: 1;
+  }
+
+  /* ── Header ── */
+  header { text-align: center; margin-bottom: 48px; }
+  .logo {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 2.2rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--cyan), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    letter-spacing: -1px;
+  }
+  .logo span { color: var(--muted); -webkit-text-fill-color: var(--muted); font-weight: 400; }
+  .subtitle { color: var(--muted); margin-top: 8px; font-size: 0.95rem; }
+
+  /* ── Controls ── */
+  .controls {
+    display: flex;
+    gap: 12px;
+    margin-bottom: 40px;
+    flex-wrap: wrap;
+  }
+  select, input {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    color: var(--text);
+    padding: 10px 16px;
+    border-radius: 8px;
+    font-size: 0.9rem;
+    font-family: 'Inter', sans-serif;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+  select:focus, input:focus { border-color: var(--cyan); }
+  select { flex: 1; min-width: 200px; cursor: pointer; }
+
+  .run-btn {
+    background: linear-gradient(135deg, var(--cyan), var(--purple));
+    border: none;
+    color: #000;
+    padding: 10px 28px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    font-weight: 700;
+    font-family: 'Inter', sans-serif;
+    cursor: pointer;
+    transition: opacity 0.2s, transform 0.1s;
+    white-space: nowrap;
+  }
+  .run-btn:hover { opacity: 0.9; transform: translateY(-1px); }
+  .run-btn:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  /* ── Pipeline ── */
+  .pipeline {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0;
+    margin-bottom: 40px;
+  }
+  .agent-node {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+  }
+  .node-circle {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    border: 2px solid var(--border);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-size: 1.4rem;
+    background: var(--surface);
+    transition: all 0.3s;
+    position: relative;
+  }
+  .node-label {
+    font-size: 0.75rem;
+    color: var(--muted);
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+  }
+  .connector {
+    width: 60px;
+    height: 2px;
+    background: var(--border);
+    position: relative;
+    top: -14px;
+  }
+  .connector::after {
+    content: '';
+    position: absolute;
+    right: -1px;
+    top: -4px;
+    width: 0;
+    height: 0;
+    border-left: 8px solid var(--border);
+    border-top: 5px solid transparent;
+    border-bottom: 5px solid transparent;
+  }
+
+  /* agent states */
+  .agent-node.active .node-circle {
+    border-color: var(--cyan);
+    box-shadow: 0 0 20px rgba(0,212,255,0.4);
+    animation: pulse 1.5s infinite;
+  }
+  .agent-node.done .node-circle {
+    border-color: var(--green);
+    background: rgba(16,185,129,0.1);
+  }
+  @keyframes pulse {
+    0%, 100% { box-shadow: 0 0 20px rgba(0,212,255,0.4); }
+    50% { box-shadow: 0 0 35px rgba(0,212,255,0.7); }
+  }
+
+  /* ── Agent Output Boxes ── */
+  .agents-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    gap: 16px;
+    margin-bottom: 40px;
+  }
+  @media (max-width: 700px) { .agents-grid { grid-template-columns: 1fr; } }
+
+  .agent-box {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+    transition: border-color 0.3s;
+  }
+  .agent-box.active { border-color: var(--cyan); }
+  .agent-box.done   { border-color: rgba(16,185,129,0.4); }
+
+  .agent-box-header {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 12px;
+    font-size: 0.8rem;
+    font-weight: 600;
+    text-transform: uppercase;
+    letter-spacing: 0.5px;
+    color: var(--muted);
+  }
+  .agent-box-header .dot {
+    width: 8px; height: 8px;
+    border-radius: 50%;
+    background: var(--border);
+    transition: background 0.3s;
+  }
+  .agent-box.active .dot { background: var(--cyan); animation: blink 1s infinite; }
+  .agent-box.done   .dot { background: var(--green); animation: none; }
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  .agent-output {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    line-height: 1.6;
+    color: #94a3b8;
+    max-height: 200px;
+    overflow-y: auto;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+  .agent-output::-webkit-scrollbar { width: 4px; }
+  .agent-output::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .status-msg {
+    font-size: 0.78rem;
+    color: var(--cyan);
+    font-family: 'JetBrains Mono', monospace;
+    margin-bottom: 8px;
+    opacity: 0.8;
+  }
+
+  /* ── Results Cards ── */
+  #results { margin-top: 16px; }
+  .results-title {
+    font-size: 1.1rem;
+    font-weight: 700;
+    margin-bottom: 24px;
+    color: var(--text);
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .results-title::before {
+    content: '';
+    display: block;
+    width: 4px; height: 20px;
+    background: linear-gradient(var(--cyan), var(--purple));
+    border-radius: 2px;
+  }
+
+  .cards-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 20px;
+  }
+  @media (max-width: 600px) { .cards-grid { grid-template-columns: 1fr; } }
+
+  .idea-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 14px;
+    padding: 24px;
+    position: relative;
+    overflow: hidden;
+    animation: fadeIn 0.5s ease forwards;
+    opacity: 0;
+  }
+  @keyframes fadeIn { to { opacity: 1; transform: translateY(0); } from { opacity: 0; transform: translateY(16px); } }
+
+  .idea-card::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, var(--cyan), var(--purple));
+  }
+
+  .card-num {
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--muted);
+    margin-bottom: 12px;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+  }
+
+  .brand-name {
+    font-size: 1.8rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--cyan), var(--purple));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 4px;
+    line-height: 1;
+    font-family: 'JetBrains Mono', monospace;
+  }
+
+  .card-tagline {
+    font-size: 0.82rem;
+    color: var(--muted);
+    margin-bottom: 16px;
+    font-style: italic;
+  }
+
+  .card-title {
+    font-size: 0.95rem;
+    font-weight: 600;
+    color: var(--text);
+    margin-bottom: 12px;
+  }
+
+  .card-row {
+    display: flex;
+    gap: 8px;
+    margin-bottom: 8px;
+    font-size: 0.82rem;
+    line-height: 1.5;
+  }
+  .card-label {
+    color: var(--cyan);
+    font-weight: 600;
+    font-family: 'JetBrains Mono', monospace;
+    font-size: 0.72rem;
+    min-width: 68px;
+    padding-top: 1px;
+    text-transform: uppercase;
+  }
+  .card-value { color: #94a3b8; }
+
+  .revenue-badge {
+    display: inline-block;
+    margin-top: 12px;
+    background: rgba(168,85,247,0.15);
+    border: 1px solid rgba(168,85,247,0.3);
+    color: var(--purple);
+    padding: 4px 12px;
+    border-radius: 20px;
+    font-size: 0.75rem;
+    font-weight: 600;
+  }
+
+  /* empty state */
+  .empty {
+    text-align: center;
+    padding: 60px 20px;
+    color: var(--muted);
+  }
+  .empty .big { font-size: 3rem; margin-bottom: 12px; }
+  .empty p { font-size: 0.9rem; }
+</style>
+</head>
+<body>
+<div class="container">
+
+  <!-- Header -->
+  <header>
+    <div class="logo">TrendForge<span>.ai</span></div>
+    <p class="subtitle">3 AI agents · research trends · find gaps · coin names</p>
+  </header>
+
+  <!-- Controls -->
+  <div class="controls">
+    <select id="domain">
+      <option value="any industry">🌐 Any Industry</option>
+      <option value="AI and developer tools">🤖 AI & Dev Tools</option>
+      <option value="health and biotech">🧬 Health & Biotech</option>
+      <option value="fintech and crypto">💰 Fintech & Crypto</option>
+      <option value="climate and green tech">🌱 Climate & Green Tech</option>
+      <option value="enterprise SaaS">🏢 Enterprise SaaS</option>
+    </select>
+    <button class="run-btn" id="runBtn" onclick="startPipeline()">
+      ▶ Run Agents
+    </button>
+  </div>
+
+  <!-- Pipeline Visualization -->
+  <div class="pipeline">
+    <div class="agent-node" id="node-research">
+      <div class="node-circle">🔍</div>
+      <div class="node-label">Research</div>
+    </div>
+    <div class="connector"></div>
+    <div class="agent-node" id="node-ideas">
+      <div class="node-circle">💡</div>
+      <div class="node-label">Ideas</div>
+    </div>
+    <div class="connector"></div>
+    <div class="agent-node" id="node-naming">
+      <div class="node-circle">🏷️</div>
+      <div class="node-label">Naming</div>
+    </div>
+  </div>
+
+  <!-- Agent Output Boxes -->
+  <div class="agents-grid">
+    <div class="agent-box" id="box-research">
+      <div class="agent-box-header">
+        <div class="dot"></div>
+        Research Agent
+      </div>
+      <div class="status-msg" id="status-research">Waiting...</div>
+      <div class="agent-output" id="out-research"></div>
+    </div>
+    <div class="agent-box" id="box-ideas">
+      <div class="agent-box-header">
+        <div class="dot"></div>
+        Ideas Agent
+      </div>
+      <div class="status-msg" id="status-ideas">Waiting...</div>
+      <div class="agent-output" id="out-ideas"></div>
+    </div>
+    <div class="agent-box" id="box-naming">
+      <div class="agent-box-header">
+        <div class="dot"></div>
+        Naming Agent
+      </div>
+      <div class="status-msg" id="status-naming">Waiting...</div>
+      <div class="agent-output" id="out-naming"></div>
+    </div>
+  </div>
+
+  <!-- Results -->
+  <div id="results">
+    <div class="empty">
+      <div class="big">⚡</div>
+      <p>Click <strong>Run Agents</strong> to discover 5 unique startup ideas<br>researched from real 2026 trends.</p>
+    </div>
+  </div>
+
+</div>
+
+<script>
+let es = null;
+
+function reset() {
+  ['research','ideas','naming'].forEach(a => {
+    document.getElementById(`box-${a}`).className = 'agent-box';
+    document.getElementById(`node-${a}`).className = 'agent-node';
+    document.getElementById(`out-${a}`).textContent = '';
+    document.getElementById(`status-${a}`).textContent = 'Waiting...';
+  });
+  document.getElementById('results').innerHTML = `
+    <div class="empty">
+      <div class="big">⚡</div>
+      <p>Running agents — results will appear here.</p>
+    </div>`;
+}
+
+function setActive(agent) {
+  document.getElementById(`box-${agent}`).className = 'agent-box active';
+  document.getElementById(`node-${agent}`).className = 'agent-node active';
+}
+
+function setDone(agent) {
+  document.getElementById(`box-${agent}`).className = 'agent-box done';
+  document.getElementById(`node-${agent}`).className = 'agent-node done';
+}
+
+function appendChunk(agent, text) {
+  const el = document.getElementById(`out-${agent}`);
+  el.textContent += text;
+  el.scrollTop = el.scrollHeight;
+}
+
+function setStatus(agent, msg) {
+  document.getElementById(`status-${agent}`).textContent = msg;
+}
+
+function renderCards(data) {
+  const ideas = data.ideas || [];
+  if (!ideas.length) return;
+
+  const colors = ['#00d4ff','#a855f7','#10b981','#f59e0b','#ef4444'];
+
+  const html = `
+    <div class="results-title">5 Unique Ideas — Ready to Build</div>
+    <div class="cards-grid">
+      ${ideas.map((idea, i) => `
+        <div class="idea-card" style="animation-delay:${i*0.12}s">
+          <div class="card-num">Idea ${idea.number || i+1} of 5</div>
+          <div class="brand-name">${idea.brand_name || '—'}</div>
+          <div class="card-tagline">"${idea.tagline || ''}"</div>
+          <div class="card-title">${idea.title || ''}</div>
+          <div class="card-row">
+            <span class="card-label">Problem</span>
+            <span class="card-value">${idea.problem || ''}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">Solution</span>
+            <span class="card-value">${idea.solution || ''}</span>
+          </div>
+          <div class="card-row">
+            <span class="card-label">Why 2026</span>
+            <span class="card-value">${idea.why_now || ''}</span>
+          </div>
+          <div class="revenue-badge">💰 ${idea.revenue || ''}</div>
+        </div>
+      `).join('')}
+    </div>`;
+
+  document.getElementById('results').innerHTML = html;
+}
+
+function startPipeline() {
+  if (es) { es.close(); es = null; }
+
+  reset();
+  const domain = document.getElementById('domain').value;
+  const btn = document.getElementById('runBtn');
+  btn.disabled = true;
+  btn.textContent = '⏳ Running...';
+
+  const url = `http://localhost:8000/stream?domain=${encodeURIComponent(domain)}`;
+  es = new EventSource(url);
+
+  es.onmessage = (e) => {
+    try {
+      const msg = JSON.parse(e.data);
+      const { agent, type, content } = msg;
+
+      if (type === 'status') {
+        setActive(agent);
+        setStatus(agent, content);
+      } else if (type === 'chunk') {
+        appendChunk(agent, content);
+      } else if (type === 'done') {
+        setDone(agent);
+        setStatus(agent, '✓ Complete');
+      } else if (type === 'results') {
+        renderCards(content);
+        btn.disabled = false;
+        btn.textContent = '▶ Run Again';
+        es.close();
+      } else if (type === 'error') {
+        document.getElementById('results').innerHTML =
+          `<div class="empty"><div class="big">⚠️</div><p>${content}</p></div>`;
+        btn.disabled = false;
+        btn.textContent = '▶ Run Agents';
+        es.close();
+      }
+    } catch (err) {
+      console.error('Parse error:', err, e.data);
+    }
+  };
+
+  es.onerror = () => {
+    btn.disabled = false;
+    btn.textContent = '▶ Run Agents';
+    if (es) { es.close(); es = null; }
+  };
+}
+</script>
+</body>
+</html>
